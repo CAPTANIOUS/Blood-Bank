@@ -123,3 +123,44 @@ function log_admin_action(PDO $pdo, int $adminId, string $action, ?string $table
     );
     $stmt->execute([$adminId, $action, $table, $recordId, $details, $_SERVER['REMOTE_ADDR'] ?? null]);
 }
+
+/* ---------- Rest time after a blood donation ----------
+ * After giving blood the body needs time to recover.
+ * Men wait 90 days (about 3 months), women wait 120 days (about 4 months).
+ * Until that day BloodBank shows the donor as Unavailable by itself. */
+function donor_rest_days(string $gender): int
+{
+    return $gender === 'Female' ? 120 : 90;
+}
+
+/* The day until which the donor must rest. Returns null when the rest time is
+ * already over, or when the donor never donated.   $lastDonation = 'Y-m-d' or empty */
+function donor_rest_until(?string $lastDonation, string $gender): ?string
+{
+    if (!$lastDonation || !is_valid_date($lastDonation)) {
+        return null;
+    }
+    $until = date('Y-m-d', strtotime($lastDonation . ' +' . donor_rest_days($gender) . ' days'));
+    return $until > date('Y-m-d') ? $until : null;
+}
+
+/* Call this after the "last donation date" of a donor was saved by hand
+ * (register page, donor profile). It switches the donor to Unavailable while
+ * the rest time is running and clears the rest date when it is over.
+ * Returns the rest-until date, or null.                                      */
+function donor_sync_rest(PDO $pdo, int $donorId): ?string
+{
+    $stmt = $pdo->prepare('SELECT gender, last_donation_date FROM donors WHERE user_id = ?');
+    $stmt->execute([$donorId]);
+    $row = $stmt->fetch();
+    if (!$row) {
+        return null;
+    }
+    $until = donor_rest_until($row['last_donation_date'], $row['gender']);
+    if ($until !== null) {
+        $pdo->prepare('UPDATE donors SET unavailable_until = ?, is_available = 0 WHERE user_id = ?')->execute([$until, $donorId]);
+    } else {
+        $pdo->prepare('UPDATE donors SET unavailable_until = NULL WHERE user_id = ?')->execute([$donorId]);
+    }
+    return $until;
+}

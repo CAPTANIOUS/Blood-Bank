@@ -34,3 +34,20 @@ try {
     }
     exit;
 }
+
+/*
+ * Donors who gave blood must rest (90 days for men, 120 days for women).
+ * When the rest time is over they become Available again by themselves.
+ * This small update runs on every page, so no scheduled job is needed.
+ * (A failure here must never stop a page, so the error is ignored.)
+ */
+function release_rested_donors(PDO $pdo): void
+{
+    $pdo->exec('UPDATE donors SET is_available = 1, unavailable_until = NULL
+                WHERE unavailable_until IS NOT NULL AND unavailable_until <= CURDATE()');
+}
+try {
+    release_rested_donors($pdo);
+} catch (Throwable $e) {
+    // e.g. the database was not upgraded yet: ignore
+}
