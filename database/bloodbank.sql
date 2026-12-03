@@ -69,7 +69,7 @@ CREATE TABLE users (
 CREATE TABLE donors (
     user_id             INT UNSIGNED      NOT NULL,
     date_of_birth       DATE              NOT NULL,
-    gender              ENUM('Male','Female','Other') NOT NULL,
+    gender              ENUM('Male','Female') NOT NULL,
     blood_group_id      TINYINT UNSIGNED  NOT NULL,
     address             VARCHAR(255)      NOT NULL,
     district_id         SMALLINT UNSIGNED NOT NULL,
@@ -77,15 +77,59 @@ CREATE TABLE donors (
     last_donation_date  DATE              NULL,        -- NULL = never donated
     medical_issues      TEXT              NULL,        -- self-declared, for admin review only
     is_available        TINYINT(1)        NOT NULL DEFAULT 1,
+    -- After a donation the donor rests: 90 days (men) or 120 days (women).
+    -- Until this date the donor is shown as Unavailable; then BloodBank switches back to Available.
+    unavailable_until   DATE              NULL,
     created_at          TIMESTAMP         NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at          TIMESTAMP         NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (user_id),
     -- index used by "Find Donors" search (blood group + district + availability)
     KEY idx_donor_search (blood_group_id, district_id, is_available),
     KEY idx_donor_area (area),
+    KEY idx_donor_wait (unavailable_until),
     CONSTRAINT fk_donor_user     FOREIGN KEY (user_id)        REFERENCES users (user_id)               ON DELETE CASCADE,
     CONSTRAINT fk_donor_group    FOREIGN KEY (blood_group_id) REFERENCES blood_groups (blood_group_id) ON DELETE RESTRICT,
     CONSTRAINT fk_donor_district FOREIGN KEY (district_id)    REFERENCES districts (district_id)       ON DELETE RESTRICT
+) ENGINE=InnoDB;
+
+-- =====================================================================
+--  3B. BLOOD CENTRES  (hospitals and blood banks that keep blood in stock)
+--      A centre is NOT a user: the admin keeps its details and stock up to date.
+--      Everyone (even visitors) can see where it is, its phone number and which
+--      blood groups it has.
+-- =====================================================================
+
+CREATE TABLE blood_centres (
+    centre_id    INT UNSIGNED      NOT NULL AUTO_INCREMENT,
+    centre_name  VARCHAR(150)      NOT NULL,
+    centre_type  ENUM('Blood Bank','Hospital') NOT NULL DEFAULT 'Blood Bank',
+    address      VARCHAR(255)      NOT NULL,
+    district_id  SMALLINT UNSIGNED NOT NULL,
+    area         VARCHAR(100)      NOT NULL,
+    phone        VARCHAR(20)       NOT NULL,
+    is_active    TINYINT(1)        NOT NULL DEFAULT 1,     -- 0 = hidden from the public
+    created_by   INT UNSIGNED      NULL,
+    created_at   TIMESTAMP         NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at   TIMESTAMP         NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (centre_id),
+    UNIQUE KEY uq_centre_name_district (centre_name, district_id),
+    KEY idx_centre_search (district_id, is_active),
+    CONSTRAINT fk_centre_district FOREIGN KEY (district_id) REFERENCES districts (district_id) ON DELETE RESTRICT,
+    CONSTRAINT fk_centre_creator  FOREIGN KEY (created_by)  REFERENCES users (user_id)         ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+-- MANY-TO-MANY: one centre has many blood groups, one blood group is stored in many centres.
+-- The link table carries its own data: how many bags (units) are in stock.
+CREATE TABLE blood_stock (
+    centre_id        INT UNSIGNED     NOT NULL,
+    blood_group_id   TINYINT UNSIGNED NOT NULL,
+    units_available  SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+    updated_at       TIMESTAMP        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (centre_id, blood_group_id),
+    KEY idx_stock_group (blood_group_id, units_available),   -- "which centre has O- ?"
+    CONSTRAINT chk_stock_units CHECK (units_available <= 999),
+    CONSTRAINT fk_stock_centre FOREIGN KEY (centre_id)      REFERENCES blood_centres (centre_id)      ON DELETE CASCADE,
+    CONSTRAINT fk_stock_group  FOREIGN KEY (blood_group_id) REFERENCES blood_groups (blood_group_id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
 -- =====================================================================
@@ -109,7 +153,8 @@ CREATE TABLE blood_requests (
     urgency           ENUM('Normal','Emergency') NOT NULL DEFAULT 'Normal',
     required_date     DATE              NOT NULL,
     required_time     TIME              NULL,          -- used when urgency = 'Normal'
-    additional_info   TEXT              NULL,
+    additional_info   TEXT              NULL,          -- the description (required in the form)
+    centre_id         INT UNSIGNED      NULL,          -- optional: the blood bank / hospital the requester asked for blood
     status            ENUM('Pending','Under Review','Approved','Donor Matched',
                            'Completed','Rejected','Cancelled') NOT NULL DEFAULT 'Pending',
     admin_remark      VARCHAR(255)      NULL,          -- e.g. reason for rejection
@@ -123,11 +168,13 @@ CREATE TABLE blood_requests (
     KEY idx_req_match (blood_group_id, district_id),
     KEY idx_req_requester (requester_id),
     KEY idx_req_required_date (required_date),
+    KEY idx_req_centre (centre_id),
     CONSTRAINT chk_req_bags CHECK (bags_required BETWEEN 1 AND 20),
     CONSTRAINT fk_req_requester FOREIGN KEY (requester_id)   REFERENCES users (user_id)               ON DELETE RESTRICT,
     CONSTRAINT fk_req_group     FOREIGN KEY (blood_group_id) REFERENCES blood_groups (blood_group_id) ON DELETE RESTRICT,
     CONSTRAINT fk_req_district  FOREIGN KEY (district_id)    REFERENCES districts (district_id)       ON DELETE RESTRICT,
-    CONSTRAINT fk_req_reviewer  FOREIGN KEY (reviewed_by)    REFERENCES users (user_id)               ON DELETE SET NULL
+    CONSTRAINT fk_req_reviewer  FOREIGN KEY (reviewed_by)    REFERENCES users (user_id)               ON DELETE SET NULL,
+    CONSTRAINT fk_req_centre    FOREIGN KEY (centre_id)      REFERENCES blood_centres (centre_id)     ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
 -- =====================================================================
@@ -185,6 +232,7 @@ CREATE TABLE donations (
     donation_date  DATE         NOT NULL,
     recorded_by    INT UNSIGNED NULL,
     notes          VARCHAR(255) NULL,
+    donor_confirmed TINYINT(1)  NOT NULL DEFAULT 0,   -- 0 = the donor still has to confirm the last donation date (pop-up)
     created_at     TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (donation_id),
     KEY idx_don_donor_date (donor_id, donation_date),
@@ -258,8 +306,16 @@ CREATE TRIGGER trg_donation_update_last_date
 AFTER INSERT ON donations
 FOR EACH ROW
 BEGIN
+    -- 1) remember the newest donation date
+    -- 2) the donor must rest after donating: 90 days (men) or 120 days (women).
+    --    While the rest time is running the donor is switched to Unavailable
+    --    (BloodBank switches back to Available by itself when the date is over).
     UPDATE donors
-       SET last_donation_date = NEW.donation_date
+       SET unavailable_until = IF(DATE_ADD(NEW.donation_date, INTERVAL IF(gender = 'Female', 120, 90) DAY) > CURDATE(),
+                                  DATE_ADD(NEW.donation_date, INTERVAL IF(gender = 'Female', 120, 90) DAY), NULL),
+           is_available      = IF(DATE_ADD(NEW.donation_date, INTERVAL IF(gender = 'Female', 120, 90) DAY) > CURDATE(),
+                                  0, is_available),
+           last_donation_date = NEW.donation_date
      WHERE user_id = NEW.donor_id
        AND (last_donation_date IS NULL OR last_donation_date < NEW.donation_date);
 END$$
@@ -323,6 +379,22 @@ SELECT  bg.group_name,
           WHERE r.blood_group_id = bg.blood_group_id
             AND r.status IN ('Pending','Under Review','Approved','Donor Matched')) AS bags_needed
 FROM    blood_groups bg;
+
+-- =====================================================================
+--  VIEW 4: blood in stock at every visible centre (used by the public "Blood Banks" page).
+--  Only active centres, and only blood groups that are really in stock (units > 0).
+-- =====================================================================
+
+CREATE VIEW v_centre_stock AS
+SELECT  c.centre_id, c.centre_name, c.centre_type, c.address, c.area, c.phone,
+        di.district_id, di.district_name,
+        bg.blood_group_id, bg.group_name,
+        s.units_available, s.updated_at
+FROM    blood_centres c
+JOIN    districts di    ON di.district_id    = c.district_id
+JOIN    blood_stock s   ON s.centre_id       = c.centre_id
+JOIN    blood_groups bg ON bg.blood_group_id = s.blood_group_id
+WHERE   c.is_active = 1 AND s.units_available > 0;
 
 -- =====================================================================
 --  STORED PROCEDURE: donors who could help one request
@@ -458,6 +530,31 @@ INSERT INTO donations (request_id, donor_id, bags_donated, donation_date, record
 (NULL, 3, 1, '2026-06-15', 1, 'Walk-in donation (past record)'),
 (NULL, 2, 1, '2026-08-20', 1, 'Blood donation camp'),
 (4,    5, 1, '2026-11-02', 1, 'Donated for request #4');
+
+-- These are old records, so the donors do not need to confirm them again.
+-- (A NEW donation starts with donor_confirmed = 0 and shows the pop-up to the donor.)
+UPDATE donations SET donor_confirmed = 1;
+
+-- =====================================================================
+--  SEED DATA: blood centres and their stock  (SAMPLE data, made-up places)
+-- =====================================================================
+
+INSERT INTO blood_centres (centre_name, centre_type, address, district_id, area, phone, created_by) VALUES
+('Dhaka Central Blood Bank',        'Blood Bank', 'Road 7, Dhanmondi',               (SELECT district_id FROM districts WHERE district_name='Dhaka'),      'Dhanmondi',  '01700000101', 1),
+('Mirpur Community Hospital',       'Hospital',   'Section 10, Mirpur',              (SELECT district_id FROM districts WHERE district_name='Dhaka'),      'Mirpur',     '01700000102', 1),
+('Uttara Lifeline Blood Bank',      'Blood Bank', 'Sector 4, Uttara',                (SELECT district_id FROM districts WHERE district_name='Dhaka'),      'Uttara',     '01700000103', 1),
+('Chattogram Port City Blood Bank', 'Blood Bank', 'GEC Circle, Panchlaish',          (SELECT district_id FROM districts WHERE district_name='Chattogram'), 'Panchlaish', '01700000104', 1),
+('Sylhet Valley Hospital',          'Hospital',   'Zindabazar Main Road',            (SELECT district_id FROM districts WHERE district_name='Sylhet'),     'Zindabazar', '01700000105', 1),
+('Rajshahi Care Blood Bank',        'Blood Bank', 'Station Road, Boalia',            (SELECT district_id FROM districts WHERE district_name='Rajshahi'),   'Boalia',     '01700000106', 1);
+
+-- Blood group ids: 1=A+ 2=A- 3=B+ 4=B- 5=AB+ 6=AB- 7=O+ 8=O-    (0 bags = out of stock)
+INSERT INTO blood_stock (centre_id, blood_group_id, units_available) VALUES
+(1,1,14),(1,2,3),(1,3,11),(1,4,2),(1,5,5),(1,6,0),(1,7,20),(1,8,4),
+(2,1,6),(2,2,0),(2,3,8),(2,4,0),(2,5,2),(2,6,0),(2,7,9),(2,8,1),
+(3,1,9),(3,2,1),(3,3,7),(3,4,0),(3,5,3),(3,6,1),(3,7,12),(3,8,0),
+(4,1,10),(4,2,0),(4,3,13),(4,4,2),(4,5,4),(4,6,0),(4,7,15),(4,8,2),
+(5,1,4),(5,2,0),(5,3,5),(5,4,0),(5,5,1),(5,6,0),(5,7,6),(5,8,0),
+(6,1,7),(6,2,1),(6,3,4),(6,4,0),(6,5,0),(6,6,0),(6,7,8),(6,8,1);
 
 -- =====================================================================
 --  SEED DATA: status history, notifications, admin logs
