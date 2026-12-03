@@ -206,7 +206,7 @@ function admin_complete_request(PDO $pdo, int $requestId, int $adminId, array $b
             }
             $insert->execute([$requestId, $donorId, $count, $date, $adminId, 'Donated for request #' . $requestId]);
             $total += $count;
-            add_notification($pdo, $donorId, 'Thank you!', "Your donation for request #$requestId was recorded. Thank you for saving a life.", 'donor/donation_history.php');
+            add_notification($pdo, $donorId, 'Thank you!', "Your donation for request #$requestId was recorded. Thank you for saving a life. Please open your dashboard and confirm your last donation date. You will rest as Unavailable for 90 days (men) or 120 days (women).", 'donor/dashboard.php');
         }
 
         $pdo->prepare("UPDATE blood_requests SET status = 'Completed', completed_at = NOW() WHERE request_id = ?")->execute([$requestId]);
