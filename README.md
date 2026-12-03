@@ -31,6 +31,9 @@ BloodBank puts everything in one place:
 - **Request workflow:** Pending → Under Review → Approved → Donor Matched → Completed.
   A request can also be Rejected or Cancelled. Every change is saved in a history, and only an admin can mark a request *Completed* (after the blood was really given).
 - **Donor matching:** by blood group and district. A donor can accept, decline, volunteer or withdraw.
+- **Blood banks and hospitals (new):** everyone can open the **Blood Banks** page and see where a place is, its phone number and which blood groups it has in stock (with the number of bags). A requester can phone the place, or press **Request blood online**: the normal request form opens with that blood bank already chosen. The admin keeps the stock up to date.
+- **Donor rest time (new):** after a donation the donor sees a pop-up to confirm the last donation date, is switched to **Unavailable**, and becomes **Available** again by itself after **90 days (men)** or **120 days (women)**.
+- **Request form (new):** the description is required, the medical document is optional. Gender has two options: Male and Female.
 - **Notifications:** short messages inside the website for donors, requesters and admins.
 - **Secure medical documents:** only PDF, JPG or PNG. The real file type and size are checked. Files get random names. Only the owner and the admin can open them.
 - **Reports for the admin:** totals, requests by status, blood needed against donors available, busiest districts, top donors. The page can be printed.
@@ -48,7 +51,7 @@ BloodBank puts everything in one place:
 We did not use any framework (no React, Laravel or Node). This keeps the code easy to read and explain.
 
 ## 5. The database (the most important part)
-The database is called `bloodbank`. It has **11 tables**, **18 foreign keys**, **3 views**, **2 triggers** and **1 stored procedure**.
+The database is called `bloodbank`. It has **13 tables**, **23 foreign keys**, **4 views**, **2 triggers** and **1 stored procedure**.
 
 | Table | What it stores |
 |---|---|
@@ -56,7 +59,9 @@ The database is called `bloodbank`. It has **11 tables**, **18 foreign keys**, *
 | `donors` | Extra details of a donor: blood group, district, area, availability, last donation. |
 | `blood_groups` | The 8 blood groups (A+, A-, B+, B-, AB+, AB-, O+, O-). |
 | `districts` | The 64 districts of Bangladesh. |
-| `blood_requests` | Every blood request and its current status. |
+| `blood_requests` | Every blood request and its current status (and the blood bank it asked, if any). |
+| `blood_centres` | Blood banks and hospitals: name, address, district, phone. Kept by the admin. |
+| `blood_stock` | How many bags of each blood group a centre has (many-to-many link between centres and blood groups). |
 | `medical_documents` | The uploaded document of a request (only the file name, not the file). |
 | `donor_responses` | Which donor was asked for which request, and the answer. (Links donors and requests: many-to-many.) |
 | `donations` | Every donation that really happened. |
@@ -70,7 +75,7 @@ Smart parts of the database:
 - **Views:** `v_request_overview`, `v_donor_directory`, `v_blood_group_summary`.
 - **Stored procedure** `sp_matching_donors(request_id)`: lists donors who fit a request.
 - **Transactions with `SELECT ... FOR UPDATE`:** two people cannot change the same request at the same moment.
-- **Constraints and indexes:** `CHECK`, `UNIQUE`, foreign keys and 26 indexes keep the data correct and fast.
+- **Constraints and indexes:** `CHECK`, `UNIQUE`, foreign keys and 32 indexes keep the data correct and fast.
 
 Design documents:
 [ER diagram](docs/ER_DIAGRAM.md) · [Relational schema](docs/RELATIONAL_SCHEMA.md) · [Design notes](docs/DATABASE_DESIGN.md) · [Where each SQL topic is shown](docs/SQL_REQUIREMENTS_MAP.md)
@@ -104,6 +109,8 @@ You can also click **Code → Download ZIP** on GitHub, then unzip and rename th
 3. Scroll down and click **Import**. You will see the database `bloodbank` on the left.
 
 (The script creates the database by itself. Importing it again deletes and re-creates everything. That is the "reset".)
+
+> **Already running v1.1 and want to keep your data?** Do not import `bloodbank.sql` again. Open phpMyAdmin, click the database `bloodbank`, open the **SQL** tab, paste `database/upgrade_v1_2.sql` and click **Go** (only once).
 
 ### Step 4 – Open the website
 Go to **http://localhost/BloodBank/**
@@ -139,10 +146,10 @@ BloodBank/
 ├── donor/         pages for donors
 ├── requester/     pages for requesters
 ├── admin/         pages for the admin
-├── database/      bloodbank.sql, queries_demo.sql, advanced_queries.sql
+├── database/      bloodbank.sql, upgrade_v1_2.sql, queries_demo.sql, advanced_queries.sql
 ├── docs/          ER diagram, schema, design notes, test checklist, viva notes
 ├── uploads/       medical documents (private, blocked from the browser)
-└── *.php          public pages: home, about, login, register, find donors, document viewer, 404
+└── *.php          public pages: home, about, login, register, find donors, blood banks, document viewer, 404
 ```
 
 ## 9. Known limits (we are honest about them)
@@ -157,12 +164,14 @@ BloodBank/
 ## 11. Team
 | Member | GitHub | Part we built |
 |---|---|---|
-| Nazmul Ahmed Fahim | [@CAPTANIOUS](https://github.com/CAPTANIOUS) | Database, settings, login and security, workflow rules, document upload checks, public pages |
-| Jannatul Mawoa | [@disha-0424](https://github.com/disha-0424) | Donor module, Find Donors, donor administration, ER diagram and schema |
-| Amena Khatun | [@tonni-048](https://github.com/tonni-048) | Design theme, request form, requester pages, admin request screens, reports |
+| _Member 1 – write real name_ | _@username_ | Database, settings, login and security, workflow rules, document upload checks, public pages |
+| _Member 2 – write real name_ | _@username_ | Donor module, Find Donors, donor administration, ER diagram and schema |
+| _Member 3 – write real name_ | _@username_ | Design theme, request form, requester pages, admin request screens, reports |
 
 The list of files for each member is in [docs/TEAM_CONTRIBUTION.md](docs/TEAM_CONTRIBUTION.md).
 Every member's work is visible in the **Commits** and **Pull requests** tabs of this repository.
 
 ## 12. Version
+**v1.2** – blood banks and hospitals with stock, donor rest time with a confirm pop-up, optional medical document with a required description, gender Male/Female.
+
 **v1.1** – the first full version plus upgrades: idle logout, password strength bar, live home page numbers, custom 404 page, advanced SQL demo, donor CSV export, donation history cards, reports from a view and a print button.
