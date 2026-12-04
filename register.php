@@ -109,6 +109,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         ($donor['medical_issues'] !== '' ? $donor['medical_issues'] : null),
                         $donor['is_available'],
                     ]);
+                    // gave blood recently? then the donor rests: Unavailable until the rest time is over
+                    donor_sync_rest($pdo, $userId);
                 }
 
                 $pdo->commit();
@@ -232,7 +234,7 @@ require_once __DIR__ . '/includes/header.php';
                                     <label for="d_gender" class="form-label">Gender</label>
                                     <select class="form-select" id="d_gender" name="gender" required>
                                         <option value="">Choose...</option>
-                                        <?php foreach (['Male', 'Female', 'Other'] as $g): ?>
+                                        <?php foreach (['Male', 'Female'] as $g): ?>
                                             <option<?php echo selected($oD['gender'] ?? '', $g); ?>><?php echo $g; ?></option>
                                         <?php endforeach; ?>
                                     </select>
