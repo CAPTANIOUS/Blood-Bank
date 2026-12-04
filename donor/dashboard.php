@@ -12,7 +12,7 @@ $donorId = $me['id'];
 
 // My donor details (JOIN to show the blood group and district as words)
 $stmt = $pdo->prepare(
-    'SELECT d.last_donation_date, d.is_available, d.area, d.blood_group_id, d.district_id,
+    'SELECT d.last_donation_date, d.is_available, d.unavailable_until, d.area, d.blood_group_id, d.district_id,
             bg.group_name, di.district_name
      FROM donors d
      JOIN blood_groups bg ON bg.blood_group_id = d.blood_group_id
@@ -46,6 +46,14 @@ $stmt = $pdo->prepare('SELECT COUNT(*) AS times, COALESCE(SUM(bags_donated), 0) 
 $stmt->execute([$donorId]);
 $history = $stmt->fetch();
 
+// A donation that the admin recorded and the donor has not confirmed yet (shows the pop-up)
+$stmt = $pdo->prepare(
+    'SELECT donation_id, donation_date, bags_donated FROM donations
+     WHERE donor_id = ? AND donor_confirmed = 0 ORDER BY donation_date DESC, donation_id DESC LIMIT 1'
+);
+$stmt->execute([$donorId]);
+$toConfirm = $stmt->fetch();
+
 // Days since the last donation
 $daysSince = null;
 if ($donor['last_donation_date']) {
@@ -75,6 +83,9 @@ $requestsUrl = page_url('donor/requests.php');
                 <?php endif; ?>
             </div>
             <div class="lbl mt-2">Your availability</div>
+            <?php if (!empty($donor['unavailable_until'])): ?>
+                <div class="small text-secondary mt-1">Resting until <?php echo e(date('d M Y', strtotime($donor['unavailable_until']))); ?></div>
+            <?php endif; ?>
         </div>
     </div>
     <div class="col-6 col-xl-3">
@@ -128,5 +139,47 @@ $requestsUrl = page_url('donor/requests.php');
         </div>
     </div>
 </div>
+
+<?php if ($toConfirm): ?>
+<!-- ============ POP-UP: confirm the last donation date ============ -->
+<div class="modal fade" id="confirmDonationModal" tabindex="-1" aria-labelledby="confirmDonationTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content" method="post" action="<?php echo BASE_URL; ?>/donor/confirm_donation.php">
+            <?php echo csrf_field(); ?>
+            <input type="hidden" name="donation_id" value="<?php echo (int)$toConfirm['donation_id']; ?>">
+            <div class="modal-header">
+                <h2 class="modal-title h5" id="confirmDonationTitle">Thank you for donating blood!</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p>
+                    Your donation on <strong><?php echo e(date('d M Y', strtotime($toConfirm['donation_date']))); ?></strong>
+                    (<?php echo (int)$toConfirm['bags_donated']; ?> <?php echo $toConfirm['bags_donated'] == 1 ? 'bag' : 'bags'; ?>) was recorded.
+                </p>
+                <label for="last_donation_date" class="form-label">Please confirm your last donation date</label>
+                <input type="date" class="form-control" id="last_donation_date" name="last_donation_date" required
+                       value="<?php echo e($toConfirm['donation_date']); ?>" max="<?php echo date('Y-m-d'); ?>">
+                <div class="form-text">If the real day was different, change the date.</div>
+                <div class="alert alert-info mt-3 mb-0 small">
+                    After you confirm, you are shown as <strong>Unavailable</strong> so your body can rest:
+                    <strong>90 days for men, 120 days for women</strong>.
+                    Then BloodBank switches you back to <strong>Available</strong> by itself.
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-blood" data-bs-dismiss="modal">Later</button>
+                <button type="submit" class="btn btn-primary">Confirm date</button>
+            </div>
+        </form>
+    </div>
+</div>
+<script>
+    // Bootstrap is loaded at the very bottom of the page, so wait until everything has loaded
+    window.addEventListener('load', function () {
+        var box = document.getElementById('confirmDonationModal');
+        if (box && window.bootstrap) { new bootstrap.Modal(box).show(); }
+    });
+</script>
+<?php endif; ?>
 
 <?php require_once __DIR__ . '/../includes/dash_footer.php'; ?>
