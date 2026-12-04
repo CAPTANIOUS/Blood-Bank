@@ -7,8 +7,8 @@ Reading the symbols (crow's foot notation):
 
 | Symbol | Meaning |
 |---|---|
-| `\|\|` | exactly one |
-| `o\|` | zero or one |
+| `||` | exactly one |
+| `o|` | zero or one |
 | `o{` | zero or many |
 | **PK** / **FK** / **UK** | primary key / foreign key / unique key |
 
@@ -31,6 +31,11 @@ erDiagram
     users |o--o{ request_status_history : "changes"
     users ||--o{ notifications : "receives"
     users |o--o{ admin_logs : "writes"
+    districts ||--o{ blood_centres : "located in"
+    users |o--o{ blood_centres : "adds"
+    blood_centres ||--o{ blood_stock : "keeps"
+    blood_groups ||--o{ blood_stock : "stored as"
+    blood_centres |o--o{ blood_requests : "asked for blood"
     admin_logs {
         int log_id PK
         int admin_id FK
@@ -44,6 +49,22 @@ erDiagram
     blood_groups {
         tinyint blood_group_id PK
         varchar group_name UK
+    }
+    blood_centres {
+        int centre_id PK
+        varchar centre_name
+        enum centre_type
+        varchar address
+        int district_id FK
+        varchar area
+        varchar phone
+        tinyint is_active
+        int created_by FK
+    }
+    blood_stock {
+        int centre_id PK, FK
+        int blood_group_id PK, FK
+        smallint units_available
     }
     blood_requests {
         int request_id PK

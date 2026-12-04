@@ -9,7 +9,7 @@ Plan for about 10 minutes: 4 minutes of slides, 5–6 minutes of live demo, then
 4. **Three panels** – Admin · Donor · Requester, one line each (what they can do).
 5. **Request workflow** – draw `Pending → Under Review → Approved → Donor Matched → Completed` (+ Rejected / Cancelled). Key rule: **only the admin completes**.
 6. **Technology** – HTML, CSS, JavaScript, Bootstrap 5, core PHP (PDO), MySQL, XAMPP.
-7. **Database** – ER diagram: 11 tables; point at the one-to-one, one-to-many and the many-to-many (`donor_responses`). Say "3NF".
+7. **Database** – ER diagram: 13 tables; point at the one-to-one, one-to-many and the many-to-many (`donor_responses`). Say "3NF".
 8. **Security** – bcrypt passwords · prepared statements · XSS escaping · CSRF tokens · role checks · safe uploads · private documents.
 9. **Testing** – 129-page crawl with no errors, upload attack tests, workflow tests, phone layout (use your own checklist result).
 10. **Limits and future work** – email/SMS, compatible groups, forgot-password. Thank you / questions.
