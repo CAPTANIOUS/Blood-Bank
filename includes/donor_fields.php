@@ -45,7 +45,7 @@ function validate_donor_input(array $in, array $bloodGroups, array $districts): 
         }
     }
 
-    if (!in_array($data['gender'], ['Male', 'Female', 'Other'], true)) {
+    if (!in_array($data['gender'], ['Male', 'Female'], true)) {
         $errors[] = 'Choose your gender.';
     }
     if (!in_array($data['blood_group_id'], array_column($bloodGroups, 'blood_group_id'))) {

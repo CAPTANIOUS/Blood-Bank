@@ -77,7 +77,7 @@ The real SQL is in `database/bloodbank.sql`. This page was made from the real da
 |---|---|---|---|---|
 | user_id | int(10) unsigned | no | PK, FK | `users.user_id` |
 | date_of_birth | date | no |  |  |
-| gender | enum('Male','Female','Other') | no |  |  |
+| gender | enum('Male','Female') | no |  |  |
 | blood_group_id | tinyint(3) unsigned | no | FK | `blood_groups.blood_group_id` |
 | address | varchar(255) | no |  |  |
 | district_id | smallint(5) unsigned | no | FK | `districts.district_id` |
@@ -151,4 +151,40 @@ The real SQL is in `database/bloodbank.sql`. This page was made from the real da
 | created_at | timestamp | no |  |  |
 | updated_at | timestamp | no |  |  |
 
-**Totals:** 11 tables · 18 foreign keys · 6 unique rules · 2 CHECK rules · 26 extra indexes · 3 views · 2 triggers · 1 stored procedure.
+**Totals:** 13 tables · 23 foreign keys · 7 unique rules · 3 CHECK rules · 32 extra indexes · 4 views · 2 triggers · 1 stored procedure.
+
+---
+
+## Added in version 1.2
+
+### blood_centres  (hospitals and blood banks)
+
+| Column | Type | Null | Key | References |
+|---|---|---|---|---|
+| centre_id | int(10) unsigned | no | PK |  |
+| centre_name | varchar(150) | no | UNIQUE with district_id |  |
+| centre_type | enum('Blood Bank','Hospital') | no |  |  |
+| address | varchar(255) | no |  |  |
+| district_id | smallint(5) unsigned | no | FK | districts.district_id |
+| area | varchar(100) | no |  |  |
+| phone | varchar(20) | no |  |  |
+| is_active | tinyint(1) | no |  | 0 = hidden from the public |
+| created_by | int(10) unsigned | yes | FK | users.user_id (ON DELETE SET NULL) |
+| created_at / updated_at | timestamp | no |  |  |
+
+### blood_stock  (many-to-many link: centre ↔ blood group, with the number of bags)
+
+| Column | Type | Null | Key | References |
+|---|---|---|---|---|
+| centre_id | int(10) unsigned | no | PK, FK | blood_centres.centre_id (ON DELETE CASCADE) |
+| blood_group_id | tinyint(3) unsigned | no | PK, FK | blood_groups.blood_group_id |
+| units_available | smallint(5) unsigned | no |  | CHECK ≤ 999 |
+| updated_at | timestamp | no |  |  |
+
+### Changed tables
+
+- `donors.gender` is now `enum('Male','Female')`. New column `donors.unavailable_until` (date, null): the donor rests until this day (90 days men, 120 days women after the last donation).
+- `donations.donor_confirmed` (tinyint): 0 = the donor still has to confirm the last donation date in the pop-up.
+- `blood_requests.centre_id` (FK → `blood_centres`, null, ON DELETE SET NULL): the blood bank the requester asked, if any. `additional_info` is the required description.
+- Trigger `trg_donation_update_last_date` now also sets `donors.unavailable_until` and `is_available = 0`.
+- View `v_centre_stock`: blood in stock at every visible centre (used by the Blood Banks page).

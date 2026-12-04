@@ -34,9 +34,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     /* ---------- 1. Availability switch ---------- */
     } elseif ($action === 'availability') {
         $available = (($_POST['is_available'] ?? '') === '1') ? 1 : 0;
-        $stmt = $pdo->prepare('UPDATE donors SET is_available = ? WHERE user_id = ?');
-        $stmt->execute([$available, $userId]);
-        set_flash('success', $available ? 'You are now shown as Available.' : 'You are now shown as Unavailable.');
+
+        // After a donation the donor must rest (90 days men, 120 days women): "Available" is not allowed yet
+        $stmt = $pdo->prepare('SELECT gender, last_donation_date FROM donors WHERE user_id = ?');
+        $stmt->execute([$userId]);
+        $me2   = $stmt->fetch();
+        $until = $me2 ? donor_rest_until($me2['last_donation_date'], $me2['gender']) : null;
+
+        if ($available === 1 && $until !== null) {
+            set_flash('warning', 'You gave blood recently, so you need to rest. You can be Available again on '
+                . date('d M Y', strtotime($until)) . '. BloodBank will switch it on by itself.');
+        } else {
+            $stmt = $pdo->prepare('UPDATE donors SET is_available = ? WHERE user_id = ?');
+            $stmt->execute([$available, $userId]);
+            set_flash('success', $available ? 'You are now shown as Available.' : 'You are now shown as Unavailable.');
+        }
         redirect('/donor/profile.php');
 
     /* ---------- 2. Profile details ---------- */
@@ -85,8 +97,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $userId,
                 ]);
 
+                // the last donation date may have changed: start or end the rest time
+                $restUntil = donor_sync_rest($pdo, $userId);
+
                 $pdo->commit();
-                set_flash('success', 'Your profile was updated.');
+                if ($restUntil !== null && $data['is_available'] === 1) {
+                    set_flash('warning', 'Your profile was updated. Because you gave blood recently you stay Unavailable until '
+                        . date('d M Y', strtotime($restUntil)) . '. Then BloodBank switches you back to Available.');
+                } else {
+                    set_flash('success', 'Your profile was updated.');
+                }
                 redirect('/donor/profile.php');
 
             } catch (PDOException $ex) {
@@ -138,7 +158,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $stmt = $pdo->prepare(
     'SELECT u.full_name, u.email, u.phone,
             d.date_of_birth, d.gender, d.blood_group_id, d.address, d.district_id,
-            d.area, d.last_donation_date, d.medical_issues, d.is_available
+            d.area, d.last_donation_date, d.medical_issues, d.is_available, d.unavailable_until
      FROM users u
      JOIN donors d ON d.user_id = u.user_id
      WHERE u.user_id = ?'
@@ -175,12 +195,19 @@ require_once __DIR__ . '/../includes/dash_header.php';
                     and hidden from Find Donors.
                 <?php endif; ?>
             </p>
+            <?php if (!empty($current['unavailable_until'])): ?>
+                <p class="mb-0 mt-2 small">
+                    <strong>Resting after your donation.</strong>
+                    You can be Available again on <strong><?php echo e(date('d M Y', strtotime($current['unavailable_until']))); ?></strong>
+                    (90 days for men, 120 days for women). BloodBank switches it on by itself.
+                </p>
+            <?php endif; ?>
         </div>
         <form method="post" action="" class="m-0">
             <?php echo csrf_field(); ?>
             <input type="hidden" name="action" value="availability">
             <input type="hidden" name="is_available" value="<?php echo $current['is_available'] ? '0' : '1'; ?>">
-            <button type="submit" class="btn btn-outline-blood">
+            <button type="submit" class="btn btn-outline-blood"<?php echo (!$current['is_available'] && !empty($current['unavailable_until'])) ? ' disabled' : ''; ?>>
                 <?php echo $current['is_available'] ? 'Mark me as unavailable' : 'Mark me as available'; ?>
             </button>
         </form>
@@ -232,7 +259,7 @@ require_once __DIR__ . '/../includes/dash_header.php';
                 <label for="p_gender" class="form-label">Gender</label>
                 <select class="form-select" id="p_gender" name="gender" required>
                     <option value="">Choose...</option>
-                    <?php foreach (['Male', 'Female', 'Other'] as $g): ?>
+                    <?php foreach (['Male', 'Female'] as $g): ?>
                         <option<?php echo selected($f['gender'], $g); ?>><?php echo $g; ?></option>
                     <?php endforeach; ?>
                 </select>
