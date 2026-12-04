@@ -6,7 +6,7 @@ An admin checks it and approves or rejects it. Matching donors are asked to help
 completes the request and records the donation. There are three panels: Admin, Donor and Requester.
 I used HTML, CSS, JavaScript, Bootstrap, core PHP with PDO and MySQL on XAMPP. The system never decides if a donor is medically fit."
 
-## 2. Database (11 tables, 3 views, 2 triggers, 1 stored procedure, 18 foreign keys)
+## 2. Database (13 tables, 4 views, 2 triggers, 1 stored procedure, 23 foreign keys)
 | Table | Purpose |
 |---|---|
 | users | one login table for all roles (`role` column) |
@@ -108,3 +108,9 @@ All in `queries_demo.sql` (all verified to run): CREATE/INSERT/UPDATE/DELETE (qu
 ## 9. Be honest about the limits
 In-site notifications only · exact group match only · login lock is per browser session · no forgot-password page ·
 only donors can change their own password · documents are checked by a human, not by the program.
+
+## Version 1.2 questions
+- **How does the donor rest time work?** The trigger `trg_donation_update_last_date` runs after every donation: it saves the last donation date, sets `donors.unavailable_until` (90 days men, 120 days women) and switches the donor to Unavailable. The donor confirms the date in a pop-up. On every page `release_rested_donors()` (in `config/database.php`) sets donors back to Available when `unavailable_until` is today or older. We did not use a MySQL EVENT because XAMPP keeps the event scheduler off.
+- **Why are blood banks not users?** They never log in. The admin keeps their details and stock, so there is no new role and no new security risk. If a centre should update its own stock, a fourth role would be the next step.
+- **Which table is many-to-many?** `blood_stock`: one centre has many blood groups and one blood group is in many centres; the link table carries the number of bags.
+- **Why is the medical document optional now?** Some people cannot upload a paper in an emergency. The description is required so the admin always has something to check.
