@@ -15,6 +15,7 @@ function dash_menu(string $role): array
             'admin/add_request.php'     => 'Add a request',
             'admin/manage_donors.php'   => 'Donors',
             'admin/manage_users.php'    => 'Users',
+            'admin/blood_centres.php'   => 'Blood banks',
             'admin/donations.php'       => 'Donation records',
             'admin/reports.php'         => 'Reports',
         ],
@@ -28,6 +29,7 @@ function dash_menu(string $role): array
         'requester' => [
             'requester/dashboard.php'      => 'Dashboard',
             'requester/create_request.php' => 'New request',
+            'blood_centres.php'            => 'Blood banks',
             'requester/my_requests.php'    => 'My requests',
             'requester/notifications.php'  => 'Notifications',
         ],

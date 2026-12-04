@@ -10,7 +10,7 @@ phpMyAdmin → click the `bloodbank` database → **SQL** tab → paste one part
 ## Requirement → query
 | Requirement | File and part | The same idea inside the application |
 |---|---|---|
-| **DDL – CREATE** | `queries_demo.sql` 1 · and all 11 tables in `bloodbank.sql` | the whole schema |
+| **DDL – CREATE** | `queries_demo.sql` 1 · and all 13 tables in `bloodbank.sql` | the whole schema |
 | **DDL – ALTER** | `advanced_queries.sql` A | – |
 | **DDL – DROP** | `queries_demo.sql` 4 · `advanced_queries.sql` A | `DROP DATABASE` at the top of `bloodbank.sql` (the reset) |
 | **DML – INSERT** | `queries_demo.sql` 2, 15 | register (`register.php`), create request, record donation |

@@ -14,6 +14,7 @@ $menu = [
     'index.php'          => 'Home',
     'about.php'          => 'About',
     'find_donors.php'    => 'Find Donors',
+    'blood_centres.php'  => 'Blood Banks',
     'become_donor.php'   => 'Become a Donor',
     'request_blood.php'  => 'Request Blood',
 ];
