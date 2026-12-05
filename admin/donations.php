@@ -38,7 +38,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pdo->prepare('INSERT INTO donations (request_id, donor_id, bags_donated, donation_date, recorded_by, notes) VALUES (NULL, ?, ?, ?, ?, ?)')
                 ->execute([$donorId, $bags, $old['date'], $me['id'], $note]);
             log_admin_action($pdo, $me['id'], 'Recorded donation', 'donations', (int)$pdo->lastInsertId(), "$donorName, $bags bag(s), {$old['date']}");
-            add_notification($pdo, $donorId, 'Thank you!', "Your donation on " . date('d M Y', strtotime($old['date'])) . " was recorded. Thank you.", 'donor/donation_history.php');
+            add_notification($pdo, $donorId, 'Thank you!', "Your donation on " . date('d M Y', strtotime($old['date'])) . " was recorded. Thank you. Please open your dashboard and confirm your last donation date. You will rest as Unavailable for 90 days (men) or 120 days (women).", 'donor/dashboard.php');
             set_flash('success', "Donation of $donorName was recorded.");
             redirect('/admin/donations.php');
         }

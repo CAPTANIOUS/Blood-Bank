@@ -18,6 +18,7 @@ $f      = null;
 
 $bloodGroups = $pdo->query('SELECT blood_group_id, group_name FROM blood_groups ORDER BY blood_group_id')->fetchAll();
 $districts   = $pdo->query('SELECT district_id, district_name FROM districts ORDER BY district_name')->fetchAll();
+$centres     = load_active_centres($pdo);
 $accounts    = $pdo->query("SELECT user_id, full_name, email FROM users WHERE role = 'requester' AND is_active = 1 ORDER BY full_name")->fetchAll();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -30,7 +31,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = 'Your session expired. Please try again.';
 
     } else {
-        [$data, $errors]     = validate_request_input($_POST, $bloodGroups, $districts);
+        [$data, $errors]     = validate_request_input($_POST, $bloodGroups, $districts, $centres);
         [$docs, $fileErrors] = validate_documents(collect_uploaded_files(), 0, false);   // document optional here
         $errors = array_merge($errors, $fileErrors);
 
@@ -80,7 +81,6 @@ $extraTop = ob_get_clean();
 $dashRole       = 'admin';
 $pageTitle      = 'Add a request';
 $showUpload     = true;
-$uploadRequired = false;
 $submitLabel    = 'Save request';
 $cancelUrl      = BASE_URL . '/admin/manage_requests.php';
 require_once __DIR__ . '/../includes/dash_header.php';

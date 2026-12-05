@@ -14,6 +14,7 @@ $f      = null;      // what was typed (shown again after an error)
 
 $bloodGroups = $pdo->query('SELECT blood_group_id, group_name FROM blood_groups ORDER BY blood_group_id')->fetchAll();
 $districts   = $pdo->query('SELECT district_id, district_name FROM districts ORDER BY district_name')->fetchAll();
+$centres     = load_active_centres($pdo);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $f = $_POST;
@@ -26,8 +27,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = 'Your session expired. Please try again.';
 
     } else {
-        [$data, $errors]    = validate_request_input($_POST, $bloodGroups, $districts);
-        [$docs, $fileErrors] = validate_documents(collect_uploaded_files(), 0, true);
+        [$data, $errors]    = validate_request_input($_POST, $bloodGroups, $districts, $centres);
+        [$docs, $fileErrors] = validate_documents(collect_uploaded_files(), 0, false);   // the document is optional
         $errors = array_merge($errors, $fileErrors);
 
         if (!$errors) {
@@ -46,6 +47,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $stmt->execute([$me['id']]);
     $u = $stmt->fetch();
     $f = ['requester_name' => $u['full_name'], 'contact_phone' => $u['phone'], 'bags_required' => 1, 'urgency' => 'Normal'];
+    // coming from the Blood Banks page: ?centre=3&group=7 fills in the blood bank and the blood group
+    $wantCentre = (int)($_GET['centre'] ?? 0);
+    if ($wantCentre && in_array($wantCentre, array_column($centres, 'centre_id'))) { $f['centre_id'] = $wantCentre; }
+    $wantGroup = (int)($_GET['group'] ?? 0);
+    if ($wantGroup && in_array($wantGroup, array_column($bloodGroups, 'blood_group_id'))) { $f['blood_group_id'] = $wantGroup; }
 }
 
 $dashRole    = 'requester';
@@ -57,7 +63,7 @@ require_once __DIR__ . '/../includes/dash_header.php';
 ?>
 
 <h1 class="bl-dash-title">New blood request</h1>
-<p class="text-secondary mb-3">An admin checks every request and its document before donors are asked.</p>
+<p class="text-secondary mb-3">An admin checks every request before donors are asked. The description is required; the medical document is optional.</p>
 
 <div class="alert alert-danger" role="alert">
     <strong>In an emergency, go to the hospital or call 999 first.</strong>

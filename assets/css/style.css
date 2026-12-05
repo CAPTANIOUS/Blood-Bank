@@ -386,3 +386,28 @@ a.bl-side-link:hover { background: var(--bl-red-soft); color: var(--bl-red); }
     .bl-dash-main { max-width: 100%; padding: 0; }
     .bl-panel { break-inside: avoid; box-shadow: none !important; }
 }
+
+/* ---------- 17. Blood banks and hospitals (stock) ---------- */
+.bl-centre-card {
+    background: #fff; border: 1px solid var(--bl-line);
+    border-radius: 14px; padding: 1.15rem 1.25rem; height: 100%;
+    display: flex; flex-direction: column;
+}
+.bl-centre-name { font-weight: 700; font-size: 1.08rem; overflow-wrap: anywhere; }
+.bl-centre-type {
+    display: inline-block; font-size: .75rem; font-weight: 650; letter-spacing: .02em;
+    padding: .15rem .55rem; border-radius: 999px;
+    background: var(--bl-red-soft); color: var(--bl-red-dark);
+}
+.bl-centre-type.is-hospital { background: #E3EEFB; color: #1D4F8F; }
+.bl-stock { display: flex; flex-wrap: wrap; gap: .4rem; margin: .85rem 0; }
+.bl-chip {
+    display: inline-flex; align-items: baseline; gap: .3rem;
+    border: 1px solid var(--bl-line); border-radius: 10px; padding: .25rem .6rem;
+    background: #fff; font-weight: 750; font-size: .95rem;
+}
+.bl-chip small { font-weight: 600; color: var(--bl-muted); font-size: .78rem; }
+.bl-chip.is-match { background: var(--bl-red); border-color: var(--bl-red); color: #fff; }
+.bl-chip.is-match small { color: #fff; }
+.bl-chip.is-low { border-color: #E9B44C; background: #FFF6E0; }
+.bl-stock-grid .form-control { max-width: 7rem; }

@@ -73,6 +73,16 @@ Use **three different browsers** for the three roles (for example Chrome, Chrome
 - [ ] **Requester → a request → Print** opens the print preview without the menu.
 - [ ] phpMyAdmin → SQL tab → paste `database/advanced_queries.sql` part by part: every part runs (the *future date* part must show an error on purpose).
 
+## J2. Version 1.2 upgrades
+- [ ] **Blood Banks** page (menu, also when logged out): 6 sample places with address, phone and blood groups with bags. Filter by blood group **O-**, by district, and by name: the list changes. A group with 0 bags is not shown.
+- [ ] As **Admin → Blood banks**: open one, change the bags of a group, **Save changes** → the public page shows the new number. **Add a blood bank** works; a duplicate name in the same district and a bad phone number show a message. **Hide** removes it from the public page; **Show** brings it back.
+- [ ] As **Requester**: on the Blood Banks page press **Request blood online** → the request form opens with the blood bank and blood group already chosen. The request page and the admin request page show "Blood bank asked" with its phone number.
+- [ ] **Request form:** leaving **Description** empty shows an error. A request with **no medical document** is saved.
+- [ ] **Register as a donor** and **My profile**: Gender has only **Male** and **Female**.
+- [ ] **Donor rest time:** Admin → Donation records → record a donation for a **male** donor → log in as that donor → a **pop-up** asks to confirm the last donation date → **Confirm date** → the status is **Unavailable** and the dashboard says *Resting until* (donation date + 90 days). For a **female** donor the date is +120 days.
+- [ ] While resting, **My profile** does not allow *Mark me as available*, and the donor is not shown in **Find Donors**.
+- [ ] Demo of the automatic return: in phpMyAdmin run `UPDATE donors SET unavailable_until = CURDATE() - INTERVAL 1 DAY WHERE user_id = 8;` then open any page → the donor is **Available** again.
+
 ## K. Before the viva
 - [ ] `test_db.php` deleted. `APP_DEBUG` set to `false`. Demo data re-imported. Uploads folder emptied.
 

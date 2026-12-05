@@ -90,6 +90,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ($data['medical_issues'] !== '' ? $data['medical_issues'] : null),
                     $data['is_available'], $id,
                 ]);
+                // The admin decides: choosing "Available" also ends the automatic rest time
+                if ($data['is_available'] === 1) {
+                    $pdo->prepare('UPDATE donors SET unavailable_until = NULL WHERE user_id = ?')->execute([$id]);
+                }
 
                 // Which fields changed? (names only: we do not copy private medical text into the log)
                 $new = ['full_name' => $fullName, 'email' => $email, 'phone' => $phone] + $data;
@@ -172,7 +176,7 @@ require_once __DIR__ . '/../includes/dash_header.php';
                 <label for="e_gender" class="form-label">Gender</label>
                 <select class="form-select" id="e_gender" name="gender" required>
                     <option value="">Choose...</option>
-                    <?php foreach (['Male', 'Female', 'Other'] as $g): ?>
+                    <?php foreach (['Male', 'Female'] as $g): ?>
                         <option<?php echo selected($f['gender'], $g); ?>><?php echo $g; ?></option>
                     <?php endforeach; ?>
                 </select>
