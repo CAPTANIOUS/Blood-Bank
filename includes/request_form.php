@@ -12,7 +12,8 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) { http_response_co
  *   $bloodGroups, $districts   rows for the drop-downs
  *   $errors      list of error messages
  *   $showUpload  true = show the file box
- *   $uploadRequired (optional) false = the admin may skip the document
+ *   $uploadRequired (optional) true = the document must be sent (default: the document is optional)
+ *   $centres     (optional) blood banks / hospitals for the optional "Blood bank" box
  *   $extraTop    (optional) extra HTML shown at the top of the form
  *   $submitLabel text of the button
  *   $cancelUrl   where "Cancel" goes
@@ -139,23 +140,43 @@ $urg   = ($f['urgency'] ?? 'Normal') === 'Emergency' ? 'Emergency' : 'Normal';
         </div>
     </div>
 
+    <?php if (!empty($centres)): ?>
+    <h2 class="bl-form-group-title">Blood bank (optional)</h2>
+    <div class="row g-3">
+        <div class="col-12">
+            <label for="centre_id" class="form-label">Blood bank or hospital that may have this blood</label>
+            <select class="form-select" id="centre_id" name="centre_id">
+                <option value="0">No blood bank chosen</option>
+                <?php foreach ($centres as $c): ?>
+                    <option value="<?php echo (int)$c['centre_id']; ?>"<?php echo selected($f['centre_id'] ?? '', $c['centre_id']); ?>><?php echo e($c['centre_name']); ?> (<?php echo e($c['district_name']); ?>)</option>
+                <?php endforeach; ?>
+            </select>
+            <div class="form-text">
+                You found a blood bank with this blood on the <a href="<?php echo BASE_URL; ?>/blood_centres.php" target="_blank" rel="noopener">Blood Banks page</a>?
+                Choose it here so the admin can help you reach it. You can also phone it yourself.
+            </div>
+        </div>
+    </div>
+    <?php endif; ?>
+
     <h2 class="bl-form-group-title">More information</h2>
     <div class="row g-3">
         <div class="col-12">
-            <label for="additional_info" class="form-label">Additional information (optional)</label>
-            <textarea class="form-control" id="additional_info" name="additional_info" rows="3" maxlength="1000"
-                      placeholder="Ward or bed number, doctor's name, anything a donor should know"><?php echo e($f['additional_info'] ?? ''); ?></textarea>
+            <label for="additional_info" class="form-label">Description</label>
+            <textarea class="form-control" id="additional_info" name="additional_info" rows="3" minlength="5" maxlength="1000"
+                      placeholder="Tell us about the situation: ward or bed number, doctor's name, why the blood is needed, anything a donor should know" required><?php echo e($f['additional_info'] ?? ''); ?></textarea>
+            <div class="invalid-feedback">Write a short description (at least 5 characters).</div>
         </div>
 
         <?php if ($showUpload): ?>
             <div class="col-12">
-                <label for="documents" class="form-label">Medical document</label>
-                <input type="file" class="form-control" id="documents" name="documents[]" multiple<?php echo ($uploadRequired ?? true) ? ' required' : ''; ?>
+                <label for="documents" class="form-label">Medical document <?php echo ($uploadRequired ?? false) ? '' : '(optional)'; ?></label>
+                <input type="file" class="form-control" id="documents" name="documents[]" multiple<?php echo ($uploadRequired ?? false) ? ' required' : ''; ?>
                        accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
                        data-max-mb="<?php echo (int)(MAX_UPLOAD_BYTES / 1048576); ?>"
                        data-max-files="<?php echo (int)MAX_DOCS_PER_REQUEST; ?>">
                 <div class="form-text">
-                    A prescription, doctor's note or hospital paper. PDF, JPG, JPEG or PNG, up to
+                    Not required, but a prescription, doctor's note or hospital paper helps the admin to trust the request. PDF, JPG, JPEG or PNG, up to
                     <?php echo (int)(MAX_UPLOAD_BYTES / 1048576); ?> MB each, at most <?php echo (int)MAX_DOCS_PER_REQUEST; ?> files.
                     Only you and the admin can see it.
                 </div>

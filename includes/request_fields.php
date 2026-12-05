@@ -3,6 +3,7 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) { http_response_co
 /*
  * includes/request_fields.php
  * Everything about blood REQUESTS that more than one page needs:
+ *   - load_active_centres()      the blood banks / hospitals the requester may choose (optional)
  *   - validate_request_input()   checks the typed form fields
  *   - validate_documents()       checks the uploaded files (type, size, real content)
  *   - create_blood_request()     saves the request + history + files in ONE transaction
@@ -14,10 +15,23 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) { http_response_co
 require_once __DIR__ . '/functions.php';
 
 /* ------------------------------------------------------------------
+ * 0. The blood banks and hospitals shown in the optional "Blood bank" box
+ * ------------------------------------------------------------------ */
+function load_active_centres(PDO $pdo): array
+{
+    return $pdo->query(
+        'SELECT c.centre_id, c.centre_name, c.centre_type, di.district_name
+         FROM blood_centres c JOIN districts di ON di.district_id = c.district_id
+         WHERE c.is_active = 1 ORDER BY c.centre_name'
+    )->fetchAll();
+}
+
+/* ------------------------------------------------------------------
  * 1. The typed fields
+ * $centres = rows from load_active_centres() (the optional blood bank must be one of them)
  * Returns [ cleaned values, list of error messages ]
  * ------------------------------------------------------------------ */
-function validate_request_input(array $in, array $bloodGroups, array $districts): array
+function validate_request_input(array $in, array $bloodGroups, array $districts, array $centres = []): array
 {
     $errors = [];
     $today  = date('Y-m-d');
@@ -37,6 +51,7 @@ function validate_request_input(array $in, array $bloodGroups, array $districts)
         'required_date'     => clean($in['required_date'] ?? ''),
         'required_time'     => clean($in['required_time'] ?? ''),
         'additional_info'   => clean($in['additional_info'] ?? ''),
+        'centre_id'         => (int)($in['centre_id'] ?? 0),       // 0 = no blood bank chosen
     ];
 
     if (mb_strlen($data['patient_name']) < 2 || mb_strlen($data['patient_name']) > 100) {
@@ -69,8 +84,12 @@ function validate_request_input(array $in, array $bloodGroups, array $districts)
     if (mb_strlen($data['area']) < 2 || mb_strlen($data['area']) > 100) {
         $errors[] = 'Enter the hospital area (2 to 100 characters).';
     }
-    if (mb_strlen($data['additional_info']) > 1000) {
-        $errors[] = 'Additional information: please use 1000 characters or fewer.';
+    // The description is REQUIRED (the medical document is optional)
+    if (mb_strlen($data['additional_info']) < 5 || mb_strlen($data['additional_info']) > 1000) {
+        $errors[] = 'Write a short description of the situation (5 to 1000 characters).';
+    }
+    if ($data['centre_id'] !== 0 && !in_array($data['centre_id'], array_column($centres, 'centre_id'), true)) {
+        $errors[] = 'Choose a blood bank from the list, or leave that box empty.';
     }
 
     // ---- urgency decides what we ask about the date ----
@@ -261,8 +280,8 @@ function create_blood_request(PDO $pdo, int $requesterId, array $data, array $do
             'INSERT INTO blood_requests
                 (requester_id, patient_name, requester_name, contact_phone, blood_group_id, bags_required,
                  medical_condition, hospital_name, hospital_address, district_id, area,
-                 urgency, required_date, required_time, additional_info)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                 urgency, required_date, required_time, additional_info, centre_id)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         );
         $stmt->execute([
             $requesterId, $data['patient_name'], $data['requester_name'], $data['contact_phone'],
@@ -271,6 +290,7 @@ function create_blood_request(PDO $pdo, int $requesterId, array $data, array $do
             $data['urgency'], $data['required_date'],
             ($data['required_time'] !== '' ? $data['required_time'] : null),
             ($data['additional_info'] !== '' ? $data['additional_info'] : null),
+            ($data['centre_id'] > 0 ? $data['centre_id'] : null),
         ]);
         $requestId = (int)$pdo->lastInsertId();
 
@@ -311,7 +331,7 @@ function update_blood_request(PDO $pdo, int $requestId, int $requesterId, array 
         'UPDATE blood_requests
          SET patient_name = ?, requester_name = ?, contact_phone = ?, blood_group_id = ?, bags_required = ?,
              medical_condition = ?, hospital_name = ?, hospital_address = ?, district_id = ?, area = ?,
-             urgency = ?, required_date = ?, required_time = ?, additional_info = ?
+             urgency = ?, required_date = ?, required_time = ?, additional_info = ?, centre_id = ?
          WHERE request_id = ?'
     );
     $stmt->execute([
@@ -320,6 +340,7 @@ function update_blood_request(PDO $pdo, int $requestId, int $requesterId, array 
         $data['district_id'], $data['area'], $data['urgency'], $data['required_date'],
         ($data['required_time'] !== '' ? $data['required_time'] : null),
         ($data['additional_info'] !== '' ? $data['additional_info'] : null),
+        ($data['centre_id'] > 0 ? $data['centre_id'] : null),
         $requestId,
     ]);
     $pdo->commit();

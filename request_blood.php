@@ -10,7 +10,7 @@ require_once __DIR__ . '/includes/header.php';
 <section class="bl-page-head">
     <div class="container">
         <h1>Request blood</h1>
-        <p>Send a request with the hospital details and a medical document. An admin reviews it before donors are asked.</p>
+        <p>Send a request with the hospital details and a short description. A medical document is optional. An admin reviews it before donors are asked.</p>
     </div>
 </section>
 
@@ -32,10 +32,12 @@ require_once __DIR__ . '/includes/header.php';
                         <li>Blood group and the number of bags needed</li>
                         <li>The medical condition, hospital name, address, district and area</li>
                         <li>When the blood is needed (Normal or Emergency)</li>
-                        <li>A medical document from the doctor or hospital: PDF, JPG, JPEG or PNG</li>
+                        <li>A short description of the situation</li>
+                        <li>Optional: a medical document from the doctor or hospital (PDF, JPG, JPEG or PNG). It helps the admin to trust the request.</li>
+                        <li>Tip: look at the <a href="<?php echo BASE_URL; ?>/blood_centres.php">Blood Banks</a> page first. A blood bank may already have the blood you need.</li>
                     </ul>
                     <p class="text-secondary">
-                        Only the admin and you can see the medical document. It is never shown to the public or to donors.
+                        If you add a medical document, only the admin and you can see it. It is never shown to the public or to donors.
                     </p>
 
                     <h2>What the status of your request means</h2>

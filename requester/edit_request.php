@@ -26,6 +26,7 @@ if ($request['status'] !== 'Pending') {
 
 $bloodGroups = $pdo->query('SELECT blood_group_id, group_name FROM blood_groups ORDER BY blood_group_id')->fetchAll();
 $districts   = $pdo->query('SELECT district_id, district_name FROM districts ORDER BY district_name')->fetchAll();
+$centres     = load_active_centres($pdo);
 
 $errors = [];
 $f      = $request;
@@ -36,7 +37,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!verify_csrf($_POST['csrf_token'] ?? '')) {
         $errors[] = 'Your session expired. Please try again.';
     } else {
-        [$data, $errors] = validate_request_input($_POST, $bloodGroups, $districts);
+        [$data, $errors] = validate_request_input($_POST, $bloodGroups, $districts, $centres);
 
         if (!$errors) {
             if (update_blood_request($pdo, $id, $me['id'], $data)) {
