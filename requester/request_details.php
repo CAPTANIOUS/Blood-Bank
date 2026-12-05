@@ -15,10 +15,11 @@ $id = (int)($_GET['id'] ?? $_POST['id'] ?? 0);
 function load_request(PDO $pdo, int $id, int $userId)
 {
     $stmt = $pdo->prepare(
-        'SELECT r.*, bg.group_name, di.district_name
+        'SELECT r.*, bg.group_name, di.district_name, c.centre_name, c.phone AS centre_phone
          FROM blood_requests r
          JOIN blood_groups bg ON bg.blood_group_id = r.blood_group_id
          JOIN districts di    ON di.district_id    = r.district_id
+         LEFT JOIN blood_centres c ON c.centre_id  = r.centre_id
          WHERE r.request_id = ? AND r.requester_id = ?'
     );
     $stmt->execute([$id, $userId]);
@@ -199,8 +200,12 @@ require_once __DIR__ . '/../includes/dash_header.php';
                 <dd class="col-sm-8"><?php echo e($request['hospital_name']); ?><br><span class="text-secondary"><?php echo e($request['hospital_address']); ?>, <?php echo e($request['area']); ?>, <?php echo e($request['district_name']); ?></span></dd>
                 <dt class="col-sm-4">Contact</dt>
                 <dd class="col-sm-8"><?php echo e($request['requester_name']); ?>, <?php echo e($request['contact_phone']); ?></dd>
+                <?php if ($request['centre_name']): ?>
+                    <dt class="col-sm-4">Blood bank asked</dt>
+                    <dd class="col-sm-8"><?php echo e($request['centre_name']); ?>, <a href="tel:<?php echo e($request['centre_phone']); ?>"><?php echo e($request['centre_phone']); ?></a></dd>
+                <?php endif; ?>
                 <?php if ($request['additional_info']): ?>
-                    <dt class="col-sm-4">More information</dt>
+                    <dt class="col-sm-4">Description</dt>
                     <dd class="col-sm-8"><?php echo nl2br(e($request['additional_info'])); ?></dd>
                 <?php endif; ?>
                 <dt class="col-sm-4">Sent on</dt>
@@ -233,7 +238,7 @@ require_once __DIR__ . '/../includes/dash_header.php';
         <div class="bl-panel h-100">
             <h2 class="bl-panel-title">Medical documents</h2>
             <?php if (!$documents): ?>
-                <p class="text-secondary">No document was uploaded.</p>
+                <p class="text-secondary">No document was added. A document is optional.</p>
             <?php else: ?>
                 <ul class="list-unstyled mb-3">
                     <?php foreach ($documents as $doc): ?>

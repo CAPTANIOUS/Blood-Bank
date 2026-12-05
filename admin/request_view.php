@@ -19,12 +19,13 @@ $id = (int)($_GET['id'] ?? $_POST['id'] ?? 0);
 $stmt = $pdo->prepare(
     "SELECT r.*, bg.group_name, di.district_name,
             u.full_name AS account_name, u.email AS account_email, u.phone AS account_phone,
-            ra.full_name AS reviewer_name
+            ra.full_name AS reviewer_name, c.centre_name, c.phone AS centre_phone
      FROM blood_requests r
      JOIN blood_groups bg ON bg.blood_group_id = r.blood_group_id
      JOIN districts di    ON di.district_id    = r.district_id
      JOIN users u         ON u.user_id         = r.requester_id
      LEFT JOIN users ra   ON ra.user_id        = r.reviewed_by
+     LEFT JOIN blood_centres c ON c.centre_id  = r.centre_id
      WHERE r.request_id = ?"
 );
 $stmt->execute([$id]);
@@ -133,7 +134,8 @@ $when = date('d M Y', strtotime($r['required_date'])) . ($r['required_time'] ? '
                 <dt>Hospital</dt><dd><?php echo e($r['hospital_name']); ?><br><span class="text-secondary"><?php echo e($r['hospital_address']); ?>, <?php echo e($r['area']); ?>, <?php echo e($r['district_name']); ?></span></dd>
                 <dt>Contact person</dt><dd><?php echo e($r['requester_name']); ?>, <?php echo e($r['contact_phone']); ?></dd>
                 <dt>Account</dt><dd><?php echo e($r['account_name']); ?><br><span class="text-secondary"><?php echo e($r['account_email']); ?></span></dd>
-                <?php if ($r['additional_info']): ?><dt>More information</dt><dd><?php echo nl2br(e($r['additional_info'])); ?></dd><?php endif; ?>
+                <?php if ($r['centre_name']): ?><dt>Blood bank asked</dt><dd><?php echo e($r['centre_name']); ?>, <a href="tel:<?php echo e($r['centre_phone']); ?>"><?php echo e($r['centre_phone']); ?></a></dd><?php endif; ?>
+                <?php if ($r['additional_info']): ?><dt>Description</dt><dd><?php echo nl2br(e($r['additional_info'])); ?></dd><?php endif; ?>
                 <dt>Sent on</dt><dd><?php echo e(date('d M Y, h:i A', strtotime($r['created_at']))); ?></dd>
                 <?php if ($r['reviewed_at']): ?>
                     <dt>Reviewed</dt><dd><?php echo e($r['reviewer_name'] ?? 'Admin'); ?>, <?php echo e(date('d M Y, h:i A', strtotime($r['reviewed_at']))); ?></dd>
@@ -166,7 +168,7 @@ $when = date('d M Y', strtotime($r['required_date'])) . ($r['required_time'] ? '
         <div class="bl-panel h-100">
             <h2 class="bl-panel-title">Medical documents</h2>
             <?php if (!$documents): ?>
-                <p class="text-secondary mb-0">No document was uploaded.</p>
+                <p class="text-secondary mb-0">No document was added (it is optional for requesters). Read the description carefully.</p>
             <?php else: ?>
                 <ul class="list-group list-group-flush mb-2">
                     <?php foreach ($documents as $doc): ?>
