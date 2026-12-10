@@ -2,8 +2,8 @@
 --  BloodBank  -  HOSTING version of bloodbank.sql  (for a free web host such as InfinityFree)
 --  Same tables, views and sample data, but WITHOUT:
 --    * CREATE DATABASE / USE   (the host gives you the database)
---    * triggers and the stored procedure   (free hosts refuse them: "TRIGGER command denied")
---  The rest-time rule still works: config/database.php does it on every page.
+--    * triggers, views and the stored procedure   (free hosts refuse them: "TRIGGER / CREATE VIEW command denied")
+--  Everything still works: config/database.php does the trigger's work and replaces the views by their queries.
 --  phpMyAdmin (host) > click your database > Import > choose this file.
 --  On XAMPP use the normal database/bloodbank.sql instead.
 -- =====================================================================
@@ -313,15 +313,6 @@ CREATE TABLE admin_logs (
 --  VIEW: ready-made joined list of requests (saves long JOIN queries)
 -- =====================================================================
 
-CREATE VIEW v_request_overview AS
-SELECT  r.request_id, r.patient_name, bg.group_name AS blood_group,
-        r.bags_required, r.urgency, r.status, r.required_date,
-        r.hospital_name, d.district_name, r.area,
-        u.full_name AS requester_account, r.created_at
-FROM    blood_requests r
-JOIN    blood_groups   bg ON bg.blood_group_id = r.blood_group_id
-JOIN    districts      d  ON d.district_id     = r.district_id
-JOIN    users          u  ON u.user_id         = r.requester_id;
 
 -- =====================================================================
 --  TRIGGER 2: stop a donation that is dated in the future.
@@ -333,45 +324,18 @@ JOIN    users          u  ON u.user_id         = r.requester_id;
 --  VIEW 2: donor directory - donor details WITHOUT the private phone/email.
 -- =====================================================================
 
-CREATE VIEW v_donor_directory AS
-SELECT  u.user_id, u.full_name, bg.group_name AS blood_group,
-        di.district_name, d.area, d.is_available, d.last_donation_date
-FROM    donors d
-JOIN    users         u  ON u.user_id         = d.user_id
-JOIN    blood_groups  bg ON bg.blood_group_id = d.blood_group_id
-JOIN    districts     di ON di.district_id    = d.district_id
-WHERE   u.is_active = 1;
 
 -- =====================================================================
 --  VIEW 3: per blood group - donors available and bags still needed.
 --  Uses CORRELATED subqueries (each one looks at the current group row).
 -- =====================================================================
 
-CREATE VIEW v_blood_group_summary AS
-SELECT  bg.group_name,
-        (SELECT COUNT(*) FROM donors d JOIN users u ON u.user_id = d.user_id
-          WHERE d.blood_group_id = bg.blood_group_id
-            AND d.is_available = 1 AND u.is_active = 1)            AS donors_available,
-        (SELECT COALESCE(SUM(r.bags_required), 0) FROM blood_requests r
-          WHERE r.blood_group_id = bg.blood_group_id
-            AND r.status IN ('Pending','Under Review','Approved','Donor Matched')) AS bags_needed
-FROM    blood_groups bg;
 
 -- =====================================================================
 --  VIEW 4: blood in stock at every visible centre (used by the public "Blood Banks" page).
 --  Only active centres, and only blood groups that are really in stock (units > 0).
 -- =====================================================================
 
-CREATE VIEW v_centre_stock AS
-SELECT  c.centre_id, c.centre_name, c.centre_type, c.address, c.area, c.phone,
-        di.district_id, di.district_name,
-        bg.blood_group_id, bg.group_name,
-        s.units_available, s.updated_at
-FROM    blood_centres c
-JOIN    districts di    ON di.district_id    = c.district_id
-JOIN    blood_stock s   ON s.centre_id       = c.centre_id
-JOIN    blood_groups bg ON bg.blood_group_id = s.blood_group_id
-WHERE   c.is_active = 1 AND s.units_available > 0;
 
 -- =====================================================================
 --  STORED PROCEDURE: donors who could help one request
