@@ -146,7 +146,7 @@ BloodBank/
 ├── donor/         pages for donors
 ├── requester/     pages for requesters
 ├── admin/         pages for the admin
-├── database/      bloodbank.sql, upgrade_v1_2.sql, queries_demo.sql, advanced_queries.sql
+├── database/      bloodbank.sql, bloodbank_hosting.sql, upgrade_v1_2.sql, queries_demo.sql, advanced_queries.sql
 ├── docs/          ER diagram, schema, design notes, test checklist, viva notes
 ├── uploads/       medical documents (private, blocked from the browser)
 └── *.php          public pages: home, about, login, register, find donors, blood banks, document viewer, 404
@@ -157,6 +157,15 @@ BloodBank/
 - Matching uses the exact blood group, not compatible groups.
 - There is no "forgot password" page. Only a logged-in person can change their own password.
 - The admin checks medical documents by eye. The system does not read them.
+
+## 9b. Putting it online (free web host)
+1. Make a free account on a PHP + MySQL host (for example InfinityFree) and create a database there.
+2. In the host's phpMyAdmin click your database, then **Import** `database/bloodbank_hosting.sql`. (Use this file, not `bloodbank.sql`: free hosts do not allow triggers, and this file has no `CREATE DATABASE` line.)
+3. On your computer change only the copy you upload: in `config/database.php` the four database values from the host, in `config/config.php` `BASE_URL` to `''` and `APP_DEBUG` to `false`, in `.htaccess` the 404 line to `/404.php`.
+4. Upload all files into the host's `htdocs` folder (so that `index.php` is directly inside it).
+5. Change the admin password and remove the test accounts. Never put the host's database password on GitHub.
+
+On the host the rest time after a donation works without a trigger: `apply_new_donations()` in `config/database.php` runs on every page.
 
 ## 10. Documentation
 [Test checklist](docs/TEST_CHECKLIST.md) · [Viva notes](docs/VIVA_NOTES.md) · [Presentation outline](docs/PRESENTATION_OUTLINE.md) · [Setup guide](docs/README.md) · [Git and GitHub guide](docs/GITHUB_GUIDE.md) · [Team contribution](docs/TEAM_CONTRIBUTION.md)
