@@ -37,16 +37,35 @@ try {
 
 /*
  * Donors who gave blood must rest (90 days for men, 120 days for women).
- * When the rest time is over they become Available again by themselves.
- * This small update runs on every page, so no scheduled job is needed.
+ *   1. apply_new_donations(): a donation that was just recorded sets the donor's last donation date and
+ *      switches the donor to Unavailable. (On XAMPP the database trigger does this at once; free web hosts
+ *      do not allow triggers, so this small query does the same job and does nothing if the trigger was first.)
+ *   2. release_rested_donors(): when the rest time is over the donor becomes Available again by itself.
+ * Both run on every page, so no scheduled job is needed.
  * (A failure here must never stop a page, so the error is ignored.)
  */
+function apply_new_donations(PDO $pdo): void
+{
+    $pdo->exec(
+        "UPDATE donors d
+         JOIN (SELECT donor_id, MAX(donation_date) AS last_date FROM donations
+               WHERE donor_confirmed = 0 GROUP BY donor_id) x ON x.donor_id = d.user_id
+         SET d.unavailable_until = IF(DATE_ADD(x.last_date, INTERVAL IF(d.gender = 'Female', 120, 90) DAY) > CURDATE(),
+                                      DATE_ADD(x.last_date, INTERVAL IF(d.gender = 'Female', 120, 90) DAY), NULL),
+             d.is_available      = IF(DATE_ADD(x.last_date, INTERVAL IF(d.gender = 'Female', 120, 90) DAY) > CURDATE(),
+                                      0, d.is_available),
+             d.last_donation_date = x.last_date
+         WHERE d.last_donation_date IS NULL OR d.last_donation_date < x.last_date"
+    );
+}
+
 function release_rested_donors(PDO $pdo): void
 {
     $pdo->exec('UPDATE donors SET is_available = 1, unavailable_until = NULL
                 WHERE unavailable_until IS NOT NULL AND unavailable_until <= CURDATE()');
 }
 try {
+    apply_new_donations($pdo);
     release_rested_donors($pdo);
 } catch (Throwable $e) {
     // e.g. the database was not upgraded yet: ignore
