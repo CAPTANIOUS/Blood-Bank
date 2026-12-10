@@ -13,8 +13,91 @@ $dbName = 'bloodbank';
 $dbUser = 'root';
 $dbPass = '';
 
+/*
+ * A web host often refuses CREATE VIEW. This small class makes the views optional:
+ * when the database has the view, nothing changes; when it has not, the name of the view
+ * in a query is replaced by the view's own SELECT. So the same PHP pages run on XAMPP
+ * (with the views, as in the viva) and on a free host (without them).
+ */
+class BloodBankPDO extends PDO
+{
+    private const VIEWS = [
+        'v_request_overview' => <<<'SQL'
+SELECT  r.request_id, r.patient_name, bg.group_name AS blood_group,
+        r.bags_required, r.urgency, r.status, r.required_date,
+        r.hospital_name, d.district_name, r.area,
+        u.full_name AS requester_account, r.created_at
+FROM    blood_requests r
+JOIN    blood_groups   bg ON bg.blood_group_id = r.blood_group_id
+JOIN    districts      d  ON d.district_id     = r.district_id
+JOIN    users          u  ON u.user_id         = r.requester_id
+SQL,
+        'v_donor_directory' => <<<'SQL'
+SELECT  u.user_id, u.full_name, bg.group_name AS blood_group,
+        di.district_name, d.area, d.is_available, d.last_donation_date
+FROM    donors d
+JOIN    users         u  ON u.user_id         = d.user_id
+JOIN    blood_groups  bg ON bg.blood_group_id = d.blood_group_id
+JOIN    districts     di ON di.district_id    = d.district_id
+WHERE   u.is_active = 1
+SQL,
+        'v_blood_group_summary' => <<<'SQL'
+SELECT  bg.group_name,
+        (SELECT COUNT(*) FROM donors d JOIN users u ON u.user_id = d.user_id
+          WHERE d.blood_group_id = bg.blood_group_id
+            AND d.is_available = 1 AND u.is_active = 1)            AS donors_available,
+        (SELECT COALESCE(SUM(r.bags_required), 0) FROM blood_requests r
+          WHERE r.blood_group_id = bg.blood_group_id
+            AND r.status IN ('Pending','Under Review','Approved','Donor Matched')) AS bags_needed
+FROM    blood_groups bg
+SQL,
+        'v_centre_stock' => <<<'SQL'
+SELECT  c.centre_id, c.centre_name, c.centre_type, c.address, c.area, c.phone,
+        di.district_id, di.district_name,
+        bg.blood_group_id, bg.group_name,
+        s.units_available, s.updated_at
+FROM    blood_centres c
+JOIN    districts di    ON di.district_id    = c.district_id
+JOIN    blood_stock s   ON s.centre_id       = c.centre_id
+JOIN    blood_groups bg ON bg.blood_group_id = s.blood_group_id
+WHERE   c.is_active = 1 AND s.units_available > 0
+SQL,
+    ];
+    private ?bool $viewsExist = null;
+
+    private function useViewQueries(string $sql): string
+    {
+        foreach (self::VIEWS as $name => $select) {
+            if (strpos($sql, $name) === false) {
+                continue;
+            }
+            if ($this->viewsExist === null) {
+                $this->viewsExist = (bool)parent::query(
+                    "SELECT 1 FROM information_schema.views WHERE table_schema = DATABASE() AND table_name = 'v_centre_stock'"
+                )->fetchColumn();
+            }
+            if ($this->viewsExist) {
+                return $sql;
+            }
+            $sql = preg_replace('/\b' . $name . '\b/', '(' . $select . ') AS ' . $name, $sql);
+        }
+        return $sql;
+    }
+
+    public function prepare(string $query, array $options = []): PDOStatement|false
+    {
+        return parent::prepare($this->useViewQueries($query), $options);
+    }
+
+    public function query(string $query, ?int $fetchMode = null, mixed ...$fetchModeArgs): PDOStatement|false
+    {
+        $query = $this->useViewQueries($query);
+        return $fetchMode === null ? parent::query($query) : parent::query($query, $fetchMode, ...$fetchModeArgs);
+    }
+}
+
 try {
-    $pdo = new PDO(
+    $pdo = new BloodBankPDO(
         "mysql:host=$dbHost;dbname=$dbName;charset=utf8mb4",
         $dbUser,
         $dbPass,
